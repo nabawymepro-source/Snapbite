@@ -14,10 +14,18 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://snapbite-api.YOUR_NAME.workers.dev",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": ""
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://snapbite-api.YOUR_NAME.workers.dev",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": ""
+      }
     }
   },
   "submit": {

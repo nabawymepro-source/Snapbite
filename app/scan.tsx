@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker';
+import { launchImageLibrary } from 'react-native-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -52,8 +52,10 @@ export default function Scan() {
     if (photo?.uri) await process(photo.uri);
   }
   async function pick() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (!res.canceled) await process(res.assets[0].uri);
+    const res = await launchImageLibrary({ mediaType: 'photo', selectionLimit: 1, quality: 0.8 });
+    if (res.errorCode) return Alert.alert('ما قدرناش نفتح المعرض', 'جرّب تاني.');
+    const uri = res.assets?.[0]?.uri;
+    if (!res.didCancel && uri) await process(uri);
   }
 
   if (!permission) return <View style={{ flex: 1, backgroundColor: '#000' }} />;

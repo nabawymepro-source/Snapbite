@@ -130,8 +130,17 @@ npx expo prebuild && npx expo run:android   # الدفع يحتاج dev build، 
 - الأرقام تقديرية وليست نصيحة طبية.
 
 ## بناء APK
+الطريقة الأسهل: EAS على سيرفرات Expo (مجاني، من غير ما تثبّت Android SDK). من جهازك، في فولدر المشروع:
 ```bash
-npm i -g eas-cli && eas login
-eas build -p android --profile preview   # يطلع APK (مظبوط في eas.json)
+npm install
+npm i -g eas-cli
+eas login                                  # حساب Expo
+eas init                                   # بيربط المشروع بحسابك (مرة واحدة)
+# عدّل eas.json ← build.preview.env.EXPO_PUBLIC_API_URL لعنوان السيرفر بتاعك (من نشر Cloudflare)
+eas build -p android --profile preview     # يطلع لينك تحميل APK
 ```
-`EXPO_PUBLIC_API_URL` بيتحط جوه الـ APK وقت البناء. `.env` مش بيترفع لـ EAS (لأنه في `.gitignore`)، فحط المتغيرات في EAS: `eas env:create --name EXPO_PUBLIC_API_URL --value https://... --environment preview`. لو بتبني على جهازك (`npx expo run:android`) الـ `.env` كفاية.
+- `EXPO_PUBLIC_API_URL` و`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` قيم عامة وبتتحط جوه التطبيق وقت البناء، فمكانها `eas.json` (مش أسرار).
+- الـ keystore بيتولّد ويتخزّن عند Expo أول مرة. الـ SHA-1 بتاعه (لـ Google sign-in): `eas credentials -p android`.
+- اتحذف `expo-image-picker` واتبدّل بـ `react-native-image-picker` لأن مكتبة القص بتاعة الأول (`Android-Image-Cropper`) بتتحمّل من JitPack. EAS ما عندوش المشكلة دي، بس التبديل شغّال في الحالتين.
+
+بناء محلي (محتاج Android SDK وJDK 17): `npx expo prebuild -p android` وبعدين `cd android && ./gradlew assembleRelease`. لو ضبطت `SNAPBITE_KEYSTORE` و`SNAPBITE_KEYSTORE_PASSWORD` الـ plugin (`plugins/withReleaseSigning.js`) بيوقّع بمفتاحك، ولو لأ بيوقّع بمفتاح debug.

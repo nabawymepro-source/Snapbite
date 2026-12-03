@@ -23,7 +23,7 @@
       "expo-router",
       "expo-font",
       ["expo-camera", { "cameraPermission": "نستخدم الكاميرا لتصوير وجبتك وحساب سعراتها." }],
-      ["expo-image-picker", { "photosPermission": "نستخدم صورك لتحليل الوجبات اللي تختارها." }]
+      "./plugins/withReleaseSigning"
     ],
     "experiments": { "typedRoutes": false }
   }
