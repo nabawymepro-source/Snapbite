@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+.env
+.env.local
+*.key
+*.jks
+.DS_Store

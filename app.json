@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "طبقي",
+    "slug": "tabqi",
+    "scheme": "tabqi",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.tabqi.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "نستخدم الكاميرا لتصوير وجبتك وحساب سعراتها.",
+        "NSPhotoLibraryUsageDescription": "نستخدم صورك لتحليل الوجبات اللي تختارها."
+      }
+    },
+    "android": {
+      "package": "com.tabqi.app",
+      "permissions": ["CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      ["expo-camera", { "cameraPermission": "نستخدم الكاميرا لتصوير وجبتك وحساب سعراتها." }],
+      ["expo-image-picker", { "photosPermission": "نستخدم صورك لتحليل الوجبات اللي تختارها." }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}
