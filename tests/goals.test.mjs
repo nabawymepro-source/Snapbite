@@ -20,3 +20,9 @@ test('streak', () => {
   assert.equal(streakFrom(new Set([d(2)]), t), 0);
   assert.equal(streakFrom(new Set(), t), 0);
 });
+
+import { localDateISO } from '../src/lib/dates.ts';
+test('localDateISO', () => {
+  assert.equal(localDateISO(new Date(2026, 0, 5, 1, 30)), '2026-01-05'); // 1:30 الفجر محلي = نفس اليوم
+  assert.equal(localDateISO(new Date(2026, 11, 31, 23, 59)), '2026-12-31');
+});

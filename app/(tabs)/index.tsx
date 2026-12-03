@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, Text, View, Pressable, RefreshControl } from 'react-native';
+import { Alert, Image, ScrollView, Text, View, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -135,7 +135,7 @@ export default function Home() {
           return (
             <View key={m.id} style={[{ backgroundColor: '#fff', borderRadius: 22, padding: 12, flexDirection: 'row', gap: 12, alignItems: 'center' }, shadow]}>
               <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: '#EDE4D9', alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="restaurant" size={30} color="#9C5A32" />
+                {m.photo_url ? <Image source={{ uri: m.photo_url }} style={{ width: 84, height: 84, borderRadius: 16 }} /> : <Ionicons name="restaurant" size={30} color="#9C5A32" />}
               </View>
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -151,7 +151,7 @@ export default function Home() {
                   <Text style={{ fontFamily: fonts.regular, fontSize: 12 }}><Text style={{ color: colors.fat }}>● </Text>{Math.round(t.fat)}جم</Text>
                 </View>
               </View>
-              <Pressable accessibilityLabel="احذف الوجبة" onPress={() => Alert.alert('تحذف الوجبة؟', m.title, [{ text: 'إلغاء', style: 'cancel' }, { text: 'احذف', style: 'destructive', onPress: async () => { await deleteMeal(m.id); load(); } }])} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable accessibilityLabel="احذف الوجبة" onPress={() => Alert.alert('تحذف الوجبة؟', m.title, [{ text: 'إلغاء', style: 'cancel' }, { text: 'احذف', style: 'destructive', onPress: async () => { try { await deleteMeal(m); } catch { Alert.alert('ما اتحذفتش', 'جرّب تاني.'); } load(); } }])} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="trash-outline" size={18} color={colors.muted} />
               </Pressable>
             </View>

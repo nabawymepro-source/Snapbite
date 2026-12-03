@@ -1,13 +1,15 @@
 // Deno Edge Function: تحليل صورة وجبة.
 // الأسرار (VISION_API_KEY) تعيش هنا فقط، مش في التطبيق.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { buildMealItems, dailyLimit, isPremium, parseDetected, type FoodRow } from '../_shared/logic.ts';
+import Anthropic from 'npm:@anthropic-ai/sdk@1';
+import { buildMealItems, dailyLimit, DETECTED_SCHEMA, isPremium, parseDetected, type FoodRow } from '../_shared/logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
-const VISION_API_KEY = Deno.env.get('VISION_API_KEY')!;
-const VISION_MODEL = Deno.env.get('VISION_MODEL') ?? 'claude-sonnet-4-5';
+const VISION_MODEL = Deno.env.get('VISION_MODEL') ?? 'claude-opus-5-5';
+
+const anthropic = new Anthropic({ apiKey: Deno.env.get('VISION_API_KEY')! });
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -17,9 +19,12 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 const PROMPT = `انت خبير تغذية. حلّل صورة الوجبة دي (غالباً أكل مصري).
-اطلع JSON فقط بالشكل ده بدون أي شرح:
-{"items":[{"name":"اسم الصنف بالعربي المصري","grams":وزن_تقديري_بالجرام,"confidence":رقم_من_0_إلى_1}]}
-قواعد: سمّي كل صنف لوحده (مثلاً: أرز، فراخ مشوية، سلطة). قدّر الوزن بالجرام بشكل واقعي. لو الصورة مش أكل رجّع {"items":[]}.`;
+لكل صنف في الطبق رجّع:
+- name: اسم الصنف بالعربي المصري الشائع، وكل صنف لوحده (مثلاً: أرز أبيض، فراخ مشوية، سلطة خضراء). استخدم الاسم الأدق (مثلاً "أرز بلبن" مش "أرز"، و"فراخ بانيه" مش "فراخ").
+- grams: وزن تقديري واقعي بالجرام للكمية اللي في الصورة.
+- confidence: من 0 لـ 1، قد إيه انت متأكد من الصنف والكمية.
+- kcal_100, protein_100, carbs_100, fat_100: القيم الغذائية التقديرية لكل 100 جرام من الصنف بطريقة الطبخ اللي باينة (مقلي، مشوي، بالصلصة...).
+لو الصورة مفيهاش أكل رجّع items فاضية.`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -54,26 +59,26 @@ Deno.serve(async (req) => {
 
   // 4) النموذج
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': VISION_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: VISION_MODEL,
-        max_tokens: 800,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
-              { type: 'text', text: PROMPT },
-            ],
-          },
-        ],
-      }),
+    const msg = await anthropic.beta.messages.create({
+      model: VISION_MODEL,
+      max_tokens: 16000,
+      // fallbacks: لو النموذج رفض الطلب، السيرفر يعيده على النموذج البديل المناسب تلقائياً
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: DETECTED_SCHEMA } },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
+            { type: 'text', text: PROMPT },
+          ],
+        },
+      ],
     });
-    if (!res.ok) throw new Error(`vision_${res.status}`);
-    const out = await res.json();
-    const text = out?.content?.find((c: { type: string }) => c.type === 'text')?.text ?? '';
+    if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`vision_${msg.stop_reason}`);
+    let text = '';
+    for (const block of msg.content) if (block.type === 'text') text += block.text;
     const detected = parseDetected(text);
 
     const { data: foods } = await admin

@@ -3,6 +3,7 @@ import { Alert, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../src/lib/supabase';
 import { computeGoals, type Profile } from '../../src/lib/goals';
+import { localDateISO } from '../../src/lib/dates';
 import { useSession } from '../../src/state/session';
 import { Button, Chips, Field } from '../../src/components/ui';
 import { colors, fonts } from '../../src/theme';
@@ -33,7 +34,7 @@ export default function Onboarding() {
       display_name: name.trim() || null, sex, birth_year: by, height_cm: hc, weight_kg: wk, goal, activity,
       kcal_goal: g.kcal, protein_goal: g.protein, carbs_goal: g.carbs, fat_goal: g.fat, onboarded: true,
     }).eq('id', uid);
-    if (!error) await supabase.from('weight_logs').upsert({ user_id: uid, weight_kg: wk, logged_on: new Date().toISOString().slice(0, 10) }, { onConflict: 'user_id,logged_on' });
+    if (!error) await supabase.from('weight_logs').upsert({ user_id: uid, weight_kg: wk, logged_on: localDateISO() }, { onConflict: 'user_id,logged_on' });
     setBusy(false);
     if (error) return Alert.alert('حصلت مشكلة', error.message);
     await refresh();

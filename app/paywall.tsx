@@ -7,6 +7,14 @@ import { router } from 'expo-router';
 import { colors, fonts, shadow } from '../src/theme';
 import { buy, getPackages, restore } from '../src/lib/purchases';
 import { useSession } from '../src/state/session';
+import { supabase } from '../src/lib/supabase';
+
+// بعد الشراء/الاسترجاع: نطلب من السيرفر يقرأ الاشتراك من RevenueCat ويحدّث entitlements فوراً.
+// لو المزامنة فشلت (مثلاً REVENUECAT_API_KEY مش متظبط)، نستنى الـ webhook شوية.
+async function syncPremium() {
+  const { error } = await supabase.functions.invoke('sync-entitlement');
+  if (error) await new Promise((res) => setTimeout(res, 3000));
+}
 
 const perks: { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string }[] = [
   { icon: 'scan', title: 'مسح وجبات بلا حد', sub: 'بدل 3 في اليوم' },
@@ -35,7 +43,7 @@ export default function Paywall() {
     setBusy(true);
     const r = await buy(pkg);
     if (r === 'ok') {
-      await new Promise((res) => setTimeout(res, 1500)); // نمهل الـ webhook ثواني ليحدّث entitlements
+      await syncPremium();
       await refresh();
       setBusy(false);
       router.back();
@@ -48,7 +56,7 @@ export default function Paywall() {
   async function onRestore() {
     setBusy(true);
     const ok = await restore();
-    if (ok) { await new Promise((res) => setTimeout(res, 1500)); await refresh(); }
+    if (ok) { await syncPremium(); await refresh(); }
     setBusy(false);
     Alert.alert(ok ? 'تم استرجاع اشتراكك' : 'مفيش اشتراك نشط لاسترجاعه');
     if (ok) router.back();

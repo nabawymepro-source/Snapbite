@@ -50,16 +50,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      setSession(data.session);
-      if (data.session) initPurchases(data.session.user.id);
-      await load(data.session);
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
+    // onAuthStateChange بيبعت INITIAL_SESSION أول ما يشتغل، فمش محتاجين getSession كمان.
+    let lastUser: string | null | undefined;
+    const { data: sub } = supabase.auth.onAuthStateChange((evt, s) => {
       setSession(s);
-      if (s) initPurchases(s.user.id);
-      load(s);
+      const uid = s?.user.id ?? null;
+      if (uid === lastUser && evt !== 'USER_UPDATED') return; // تجديد التوكن مش محتاج إعادة تحميل
+      lastUser = uid;
+      if (uid) initPurchases(uid);
+      // loading لحد ما البروفايل يوصل، عشان البوابة ما تفتحش الرئيسية قبل الإعداد الأولي
+      setLoading(true);
+      // نداء supabase جوه الـ callback مباشرة ممكن يعلّق، فبنأجّله
+      setTimeout(() => { load(s).finally(() => setLoading(false)); }, 0);
     });
     return () => sub.subscription.unsubscribe();
   }, [load]);

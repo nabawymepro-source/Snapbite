@@ -12,7 +12,7 @@ import { useSession } from '../src/state/session';
 export default function Result() {
   const { session, profile } = useSession();
   const draft = useMemo(() => getDraft(), []);
-  const [base] = useState(draft?.items ?? []);
+  const [base, setBase] = useState(draft?.items ?? []);
   const [grams, setGrams] = useState((draft?.items ?? []).map((i) => i.grams));
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +27,7 @@ export default function Result() {
   const bump = (i: number, d: number) => setGrams((g) => g.map((v, idx) => (idx === i ? Math.max(10, v + d) : v)));
   const remove = (i: number) => {
     if (base.length === 1) return;
-    base.splice(i, 1);
+    setBase((b) => b.filter((_, idx) => idx !== i));
     setGrams((g) => g.filter((_, idx) => idx !== i));
   };
 
@@ -86,7 +86,7 @@ export default function Result() {
         {draft.unmatched.length > 0 && (
           <View style={{ backgroundColor: '#FFF4E2', borderRadius: 18, padding: 14 }}>
             <Text style={{ fontFamily: fonts.regular, fontSize: 13, textAlign: 'left' }}>
-              مفيش قيم غذائية دقيقة لـ: {draft.unmatched.join('، ')}. اتحسبت بصفر، احذفها أو بدّلها بالبحث.
+              {draft.unmatched.join('، ')}: مش في قاعدة الأكلات، فقيمها تقدير من الصورة. راجعها، أو بدّلها بالبحث.
             </Text>
           </View>
         )}
@@ -113,7 +113,7 @@ export default function Result() {
       </ScrollView>
 
       <SafeAreaView edges={['bottom']} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', paddingHorizontal: 18, paddingTop: 10, flexDirection: 'row', gap: 10 }}>
-        <Pressable onPress={() => router.push('/search')} style={{ flex: 1, minHeight: 54, borderRadius: 999, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable onPress={() => router.replace('/search')} style={{ flex: 1, minHeight: 54, borderRadius: 999, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontFamily: fonts.semibold, fontSize: 15 }}>ابحث بدل النتيجة</Text>
         </Pressable>
         <Pressable onPress={save} disabled={busy} style={{ flex: 1, minHeight: 54, borderRadius: 999, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>

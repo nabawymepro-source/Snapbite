@@ -11,7 +11,7 @@ import { analyzePhoto, todayScanCount } from '../src/lib/meals';
 import { setDraft } from '../src/state/draft';
 import { useSession } from '../src/state/session';
 
-const FREE = 3;
+const FREE = 3; // لازم يطابق FREE_DAILY_SCANS في supabase/functions/_shared/logic.ts
 
 export default function Scan() {
   const { session, premium } = useSession();
@@ -21,7 +21,7 @@ export default function Scan() {
   const [used, setUsed] = useState(0);
   const cam = useRef<CameraView>(null);
 
-  useEffect(() => { if (session) todayScanCount(session.user.id).then(setUsed); }, [session]);
+  useEffect(() => { if (session) todayScanCount().then(setUsed); }, [session]);
 
   async function process(uri: string) {
     setBusy(true);
@@ -89,7 +89,7 @@ export default function Scan() {
         <View style={{ alignSelf: 'center', width: 300, height: 300, borderRadius: 36, borderWidth: 4, borderColor: '#fff', opacity: 0.9 }} />
 
         <View style={{ padding: 18, gap: 22, alignItems: 'center' }}>
-          <Pressable onPress={() => router.replace('/search')} style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}>
+          <Pressable onPress={() => { setDraft(null); router.replace('/search'); }} style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}>
             <Text style={{ color: '#fff', fontFamily: fonts.medium, fontSize: 14 }}>سجّل بالكتابة بدل الصورة</Text>
           </Pressable>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>

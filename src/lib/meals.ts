@@ -1,4 +1,7 @@
 import { supabase } from './supabase';
+import { dayKey, streakFrom } from './dates';
+
+export { dayKey, streakFrom };
 
 export type Item = {
   name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number;
@@ -6,6 +9,7 @@ export type Item = {
 };
 export type MealRow = {
   id: string; title: string; eaten_at: string; photo_path: string | null;
+  photo_url?: string | null;
   meal_items: Item[];
 };
 
@@ -28,6 +32,8 @@ export function dayRange(d = new Date()) {
   return { from: a.toISOString(), to: b.toISOString() };
 }
 
+const PHOTOS = 'meal-photos';
+
 export async function mealsForDay(d = new Date()): Promise<MealRow[]> {
   const { from, to } = dayRange(d);
   const { data, error } = await supabase
@@ -36,7 +42,16 @@ export async function mealsForDay(d = new Date()): Promise<MealRow[]> {
     .gte('eaten_at', from).lt('eaten_at', to)
     .order('eaten_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as MealRow[];
+  const meals = (data ?? []) as MealRow[];
+
+  // الصور خاصة، فبنعمل لينكات مؤقتة (ساعة) للعرض. لو فشلت الوجبة تتعرض بأيقونة.
+  const paths = meals.map((m) => m.photo_path).filter((p): p is string => Boolean(p));
+  if (paths.length) {
+    const { data: signed } = await supabase.storage.from(PHOTOS).createSignedUrls(paths, 3600);
+    const byPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+    for (const m of meals) m.photo_url = m.photo_path ? byPath.get(m.photo_path) ?? null : null;
+  }
+  return meals;
 }
 
 export async function saveMeal(userId: string, title: string, items: Item[], source: 'scan' | 'manual', photoPath?: string | null) {
@@ -51,13 +66,15 @@ export async function saveMeal(userId: string, title: string, items: Item[], sou
   return meal.id as string;
 }
 
-export async function deleteMeal(id: string) {
-  const { error } = await supabase.from('meals').delete().eq('id', id);
+export async function deleteMeal(meal: Pick<MealRow, 'id' | 'photo_path'>) {
+  const { error } = await supabase.from('meals').delete().eq('id', meal.id);
   if (error) throw error;
+  if (meal.photo_path) await supabase.storage.from(PHOTOS).remove([meal.photo_path]); // ما نسيبش صور يتيمة
 }
 
+// البحث على السيرفر بيتجاهل الهمزات والتشكيل والتاء المربوطة و"ال" (search_foods في 0002_fixes.sql)
 export async function searchFoods(q: string) {
-  const { data } = await supabase.from('foods').select('*').ilike('name_ar', `%${q}%`).limit(15);
+  const { data } = await supabase.rpc('search_foods', { q });
   return data ?? [];
 }
 
@@ -72,16 +89,13 @@ export async function analyzePhoto(base64: string): Promise<
   return { ok: true, items: data.items, unmatched: data.unmatched ?? [], used: data.used };
 }
 
-export async function todayScanCount(userId: string): Promise<number> {
-  const day = new Date().toISOString().slice(0, 10);
-  const { data } = await supabase.from('scan_usage').select('count').eq('user_id', userId).eq('day', day).maybeSingle();
-  return data?.count ?? 0;
+// بنفس تعريف "النهارده" اللي السيرفر بيحسب بيه الحد (توقيت مصر)
+export async function todayScanCount(): Promise<number> {
+  const { data } = await supabase.rpc('scans_used_today');
+  return typeof data === 'number' ? data : 0;
 }
 
-// أيام التسجيل في آخر 30 يوم (بتوقيت الجهاز) + السلسلة الحالية
-export { dayKey, streakFrom };
-import { dayKey, streakFrom } from './dates';
-
+// أيام التسجيل في آخر 35 يوم (بتوقيت الجهاز)
 export async function loggedDays(): Promise<Set<string>> {
   const since = new Date(); since.setDate(since.getDate() - 35);
   const { data } = await supabase.from('meals').select('eaten_at').gte('eaten_at', since.toISOString());

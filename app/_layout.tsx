@@ -13,11 +13,11 @@ I18nManager.forceRTL(true); // أول تشغيل بعد التغيير محتا�
 
 function Gate() {
   const { session, profile, loading } = useSession();
-  const segments = useSegments();
+  const segments = useSegments() as string[];
 
   useEffect(() => {
     if (loading) return;
-    const top = segments[0] as string | undefined;
+    const top = segments[0];
     const inAuth = top === '(auth)';
     if (!session) { if (!inAuth || segments[1] !== 'login') router.replace('/(auth)/login'); return; }
     if (profile && !profile.onboarded) { if (segments[1] !== 'onboarding') router.replace('/(auth)/onboarding'); return; }

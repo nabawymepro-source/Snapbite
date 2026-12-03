@@ -2,6 +2,7 @@
 // RevenueCat app_user_id لازم يساوي Supabase user id (بنعمل Purchases.logIn(userId) في التطبيق).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { entitlementFromEvent } from '../_shared/logic.ts';
+import { syncEntitlement } from '../_shared/revenuecat.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const SECRET = Deno.env.get('REVENUECAT_WEBHOOK_SECRET')!;
@@ -13,6 +14,19 @@ Deno.serve(async (req) => {
 
   const { event } = await req.json().catch(() => ({ event: null }));
   if (!event) return new Response('bad request', { status: 400 });
+
+  // TRANSFER: الاشتراك اتنقل بين حسابات (مثلاً استرجاع المشتريات من حساب جديد).
+  // الحدث مفيهوش تاريخ انتهاء، فبنزامن الطرفين من RevenueCat نفسه.
+  if (event.type === 'TRANSFER') {
+    const ids = [...(event.transferred_from ?? []), ...(event.transferred_to ?? [])]
+      .filter((id: unknown): id is string => typeof id === 'string' && UUID.test(id));
+    try {
+      for (const id of new Set(ids)) await syncEntitlement(admin, id);
+    } catch {
+      return new Response('sync error', { status: 500 }); // RevenueCat هيعيد المحاولة
+    }
+    return new Response('ok', { status: 200 });
+  }
 
   const userId: string | undefined = event.app_user_id;
   if (!userId || !UUID.test(userId)) return new Response('ignored', { status: 200 }); // مستخدم مجهول

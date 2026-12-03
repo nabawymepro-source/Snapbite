@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { supabase } from '../../src/lib/supabase';
 import { kcalByDay } from '../../src/lib/meals';
+import { localDateISO } from '../../src/lib/dates';
 import { useSession } from '../../src/state/session';
 import { Button } from '../../src/components/ui';
 import { colors, fonts, shadow } from '../../src/theme';
@@ -24,7 +25,7 @@ export default function Progress() {
   async function addWeight() {
     const v = Number(w.replace(',', '.'));
     if (!(v >= 20 && v <= 400)) return Alert.alert('الوزن مش مظبوط');
-    const { error } = await supabase.from('weight_logs').upsert({ user_id: session!.user.id, weight_kg: v, logged_on: new Date().toISOString().slice(0, 10) }, { onConflict: 'user_id,logged_on' });
+    const { error } = await supabase.from('weight_logs').upsert({ user_id: session!.user.id, weight_kg: v, logged_on: localDateISO() }, { onConflict: 'user_id,logged_on' });
     if (error) return Alert.alert('حصلت مشكلة', error.message);
     setW(''); load();
   }

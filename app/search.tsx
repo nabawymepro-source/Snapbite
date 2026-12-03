@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { searchFoods } from '../src/lib/meals';
-import { setDraft } from '../src/state/draft';
+import { getDraft, setDraft } from '../src/state/draft';
 import { colors, fonts } from '../src/theme';
 
 type Food = { id: string; name_ar: string; kcal_100: number; protein_100: number; carbs_100: number; fat_100: number; default_grams: number };
@@ -21,8 +21,11 @@ export default function Add() {
   function pick(f: Food) {
     const k = f.default_grams / 100;
     const r1 = (x: number) => Math.round(x * 10) / 10;
+    // لو جاي من نتيجة مسح، نحتفظ بالصورة مع الوجبة
+    const prev = getDraft();
     setDraft({
       title: f.name_ar, source: 'manual', unmatched: [],
+      photoUri: prev?.photoUri, photoBase64: prev?.photoBase64,
       items: [{ name: f.name_ar, grams: f.default_grams, kcal: Math.round(f.kcal_100 * k), protein: r1(f.protein_100 * k), carbs: r1(f.carbs_100 * k), fat: r1(f.fat_100 * k), food_id: f.id, confidence: 1 }],
     });
     router.replace('/result');
