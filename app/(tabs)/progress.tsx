@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import { supabase } from '../../src/lib/supabase';
+import { api, errorMessage } from '../../src/lib/api';
 import { kcalByDay } from '../../src/lib/meals';
 import { localDateISO } from '../../src/lib/dates';
 import { useSession } from '../../src/state/session';
@@ -10,23 +10,28 @@ import { Button } from '../../src/components/ui';
 import { colors, fonts, shadow } from '../../src/theme';
 
 export default function Progress() {
-  const { session, profile } = useSession();
+  const { profile } = useSession();
   const [days, setDays] = useState<{ day: string; kcal: number }[]>([]);
   const [weights, setWeights] = useState<{ logged_on: string; weight_kg: number }[]>([]);
   const [w, setW] = useState('');
 
   const load = useCallback(async () => {
-    setDays(await kcalByDay(14));
-    const { data } = await supabase.from('weight_logs').select('logged_on,weight_kg').order('logged_on', { ascending: false }).limit(10);
-    setWeights(data ?? []);
+    try {
+      const [d, w] = await Promise.all([kcalByDay(14), api<{ weights: { logged_on: string; weight_kg: number }[] }>('/weights')]);
+      setDays(d);
+      setWeights(w.weights);
+    } catch {}
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function addWeight() {
     const v = Number(w.replace(',', '.'));
     if (!(v >= 20 && v <= 400)) return Alert.alert('الوزن مش مظبوط');
-    const { error } = await supabase.from('weight_logs').upsert({ user_id: session!.user.id, weight_kg: v, logged_on: localDateISO() }, { onConflict: 'user_id,logged_on' });
-    if (error) return Alert.alert('حصلت مشكلة', error.message);
+    try {
+      await api('/weights', { method: 'PUT', body: { weight_kg: v, logged_on: localDateISO() } });
+    } catch (e) {
+      return Alert.alert('حصلت مشكلة', errorMessage(e));
+    }
     setW(''); load();
   }
 

@@ -11,17 +11,17 @@ import { analyzePhoto, todayScanCount } from '../src/lib/meals';
 import { setDraft } from '../src/state/draft';
 import { useSession } from '../src/state/session';
 
-const FREE = 3; // لازم يطابق FREE_DAILY_SCANS في supabase/functions/_shared/logic.ts
+const FREE = 3; // لازم يطابق FREE_DAILY_SCANS في server/src/logic.ts
 
 export default function Scan() {
-  const { session, premium } = useSession();
+  const { user, premium } = useSession();
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [used, setUsed] = useState(0);
   const cam = useRef<CameraView>(null);
 
-  useEffect(() => { if (session) todayScanCount().then(setUsed); }, [session]);
+  useEffect(() => { if (user) todayScanCount().then(setUsed); }, [user]);
 
   async function process(uri: string) {
     setBusy(true);
@@ -39,7 +39,7 @@ export default function Scan() {
         setBusy(false);
         return Alert.alert('مش شايفين أكل في الصورة', 'جرّب صورة أوضح من فوق الطبق.');
       }
-      setDraft({ title: res.items.map((i) => i.name).slice(0, 2).join(' و '), items: res.items, photoUri: img.uri, photoBase64: img.base64, source: 'scan', unmatched: res.unmatched });
+      setDraft({ title: res.items.map((i) => i.name).slice(0, 2).join(' و '), items: res.items, photoUri: img.uri, source: 'scan', unmatched: res.unmatched });
       router.replace('/result');
     } catch {
       setBusy(false);

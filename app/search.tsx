@@ -25,7 +25,7 @@ export default function Add() {
     const prev = getDraft();
     setDraft({
       title: f.name_ar, source: 'manual', unmatched: [],
-      photoUri: prev?.photoUri, photoBase64: prev?.photoBase64,
+      photoUri: prev?.photoUri,
       items: [{ name: f.name_ar, grams: f.default_grams, kcal: Math.round(f.kcal_100 * k), protein: r1(f.protein_100 * k), carbs: r1(f.carbs_100 * k), fat: r1(f.fat_100 * k), food_id: f.id, confidence: 1 }],
     });
     router.replace('/result');

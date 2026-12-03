@@ -4,19 +4,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { colors, fonts } from '../src/theme';
-import { rescale, saveMeal, sum } from '../src/lib/meals';
+import { keepPhoto, rescale, saveMeal, sum } from '../src/lib/meals';
 import { getDraft, setDraft } from '../src/state/draft';
-import { supabase } from '../src/lib/supabase';
 import { useSession } from '../src/state/session';
 
 export default function Result() {
-  const { session, profile } = useSession();
+  const { user, profile } = useSession();
   const draft = useMemo(() => getDraft(), []);
   const [base, setBase] = useState(draft?.items ?? []);
   const [grams, setGrams] = useState((draft?.items ?? []).map((i) => i.grams));
   const [busy, setBusy] = useState(false);
 
-  if (!draft || !session) {
+  if (!draft || !user) {
     return <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Pressable onPress={() => router.replace('/(tabs)')}><Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>رجوع للرئيسية</Text></Pressable></SafeAreaView>;
   }
 
@@ -34,14 +33,9 @@ export default function Result() {
   async function save() {
     setBusy(true);
     try {
-      let photoPath: string | null = null;
-      if (draft!.photoBase64) {
-        const path = `${session!.user.id}/${Date.now()}.jpg`;
-        const bytes = Uint8Array.from(atob(draft!.photoBase64), (c) => c.charCodeAt(0));
-        const { error } = await supabase.storage.from('meal-photos').upload(path, bytes, { contentType: 'image/jpeg' });
-        if (!error) photoPath = path; // لو فشل الرفع نحفظ الوجبة من غير صورة
-      }
-      await saveMeal(session!.user.id, draft!.title, items, draft!.source, photoPath);
+      // الصورة بتتحفظ على الموبايل بس (مش بتترفع)
+      const photoUri = draft!.photoUri ? await keepPhoto(draft!.photoUri) : null;
+      await saveMeal(draft!.title, items, draft!.source, photoUri);
       setDraft(null);
       router.dismissAll();
       router.replace('/(tabs)');

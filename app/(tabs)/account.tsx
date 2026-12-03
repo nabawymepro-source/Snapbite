@@ -1,13 +1,14 @@
 import { Alert, Linking, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { supabase } from '../../src/lib/supabase';
+import { api } from '../../src/lib/api';
+import { removeAllPhotos } from '../../src/lib/meals';
 import { useSession } from '../../src/state/session';
 import { Button } from '../../src/components/ui';
 import { colors, fonts, shadow } from '../../src/theme';
 
 export default function Account() {
-  const { session, profile, premium, signOut } = useSession();
+  const { user, profile, premium, signOut } = useSession();
 
   function confirmDelete() {
     Alert.alert('حذف الحساب نهائياً؟', 'كل وجباتك وصورك ومنشوراتك هتتمسح ومينفعش ترجعها. لو عندك اشتراك، لازم تلغيه من المتجر لوحدك.', [
@@ -15,8 +16,12 @@ export default function Account() {
       {
         text: 'احذف', style: 'destructive',
         onPress: async () => {
-          const { error } = await supabase.functions.invoke('delete-account');
-          if (error) return Alert.alert('ما اتحذفش', 'جرّب تاني.');
+          try {
+            await api('/account', { method: 'DELETE' });
+          } catch {
+            return Alert.alert('ما اتحذفش', 'جرّب تاني.');
+          }
+          await removeAllPhotos();
           await signOut();
         },
       },
@@ -29,7 +34,7 @@ export default function Account() {
         <Text style={{ fontFamily: fonts.bold, fontSize: 26, textAlign: 'left' }}>حسابي</Text>
         <View style={[{ backgroundColor: '#fff', borderRadius: 24, padding: 18, gap: 4 }, shadow]}>
           <Text style={{ fontFamily: fonts.semibold, fontSize: 17, textAlign: 'left' }}>{profile?.display_name || 'مستخدم Snapbite'}</Text>
-          <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'left' }}>{session?.user.email}</Text>
+          <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'left' }}>{user?.email}</Text>
           <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'left', marginTop: 8 }}>
             هدفك: {profile?.kcal_goal} سعر · بروتين {profile?.protein_goal} · كارب {profile?.carbs_goal} · دهون {profile?.fat_goal}
           </Text>

@@ -3,11 +3,11 @@ import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { supabase } from '../../src/lib/supabase';
+import { api } from '../../src/lib/api';
 import { useSession } from '../../src/state/session';
 import { colors, fonts, shadow } from '../../src/theme';
 
-type Post = { id: string; user_id: string; body: string; created_at: string; author: string; likes: number; comments: number; liked: boolean };
+type Post = { id: string; user_id: string; body: string; created_at: string; author: string; likes: number; liked: boolean };
 
 const ago = (iso: string) => {
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -18,15 +18,16 @@ const ago = (iso: string) => {
 };
 
 export default function Community() {
-  const { session } = useSession();
+  const { user } = useSession();
   const [posts, setPosts] = useState<Post[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('feed').select('*').order('created_at', { ascending: false }).limit(50);
-    setPosts((data ?? []) as Post[]);
+    try {
+      setPosts((await api<{ posts: Post[] }>('/feed')).posts);
+    } catch {}
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -34,28 +35,45 @@ export default function Community() {
     const body = text.trim();
     if (!body) return;
     setBusy(true);
-    const { error } = await supabase.from('posts').insert({ user_id: session!.user.id, body });
+    try {
+      await api('/posts', { method: 'POST', body: { body } });
+    } catch {
+      setBusy(false);
+      return Alert.alert('ما اتنشرش', 'جرّب تاني.');
+    }
     setBusy(false);
-    if (error) return Alert.alert('ما اتنشرش', 'جرّب تاني.');
     setText(''); load();
   }
 
   async function toggleLike(p: Post) {
     setPosts((ps) => ps.map((x) => (x.id === p.id ? { ...x, liked: !p.liked, likes: x.likes + (p.liked ? -1 : 1) } : x)));
-    const q = p.liked
-      ? supabase.from('post_likes').delete().eq('post_id', p.id).eq('user_id', session!.user.id)
-      : supabase.from('post_likes').insert({ post_id: p.id, user_id: session!.user.id });
-    const { error } = await q;
-    if (error) load();
+    try {
+      await api(`/posts/${p.id}/like`, { method: p.liked ? 'DELETE' : 'POST' });
+    } catch {
+      load(); // رجّع الحالة الحقيقية لو فشل
+    }
   }
 
+  const act = (fn: () => Promise<unknown>, done?: string) => async () => {
+    try {
+      await fn();
+      if (done) Alert.alert(done);
+    } catch {
+      Alert.alert('حصلت مشكلة', 'جرّب تاني.');
+    }
+    load();
+  };
+
   function menu(p: Post) {
-    const mine = p.user_id === session!.user.id;
+    const mine = p.user_id === user!.id;
     Alert.alert('خيارات', undefined, mine
-      ? [{ text: 'احذف منشوري', style: 'destructive', onPress: async () => { await supabase.from('posts').delete().eq('id', p.id); load(); } }, { text: 'إلغاء', style: 'cancel' }]
+      ? [
+          { text: 'احذف منشوري', style: 'destructive', onPress: act(() => api(`/posts/${p.id}`, { method: 'DELETE' })) },
+          { text: 'إلغاء', style: 'cancel' },
+        ]
       : [
-          { text: 'بلّغ عن المنشور', onPress: async () => { await supabase.from('reports').insert({ reporter_id: session!.user.id, post_id: p.id }); Alert.alert('وصل بلاغك، شكراً'); } },
-          { text: 'احظر المستخدم', style: 'destructive', onPress: async () => { await supabase.from('blocks').insert({ blocker_id: session!.user.id, blocked_id: p.user_id }); load(); } },
+          { text: 'بلّغ عن المنشور', onPress: act(() => api('/reports', { method: 'POST', body: { post_id: p.id } }), 'وصل بلاغك، شكراً') },
+          { text: 'احظر المستخدم', style: 'destructive', onPress: act(() => api('/blocks', { method: 'POST', body: { user_id: p.user_id } })) },
           { text: 'إلغاء', style: 'cancel' },
         ]);
   }

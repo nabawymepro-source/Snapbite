@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import * as FileSystem from 'expo-file-system';
+import { api, ApiError } from './api';
 import { dayKey, streakFrom } from './dates';
 
 export { dayKey, streakFrom };
@@ -8,9 +9,12 @@ export type Item = {
   food_id: string | null; confidence: number;
 };
 export type MealRow = {
-  id: string; title: string; eaten_at: string; photo_path: string | null;
-  photo_url?: string | null;
+  id: string; title: string; eaten_at: string; photo_uri: string | null;
   meal_items: Item[];
+};
+export type Food = {
+  id: string; name_ar: string; name_en: string | null;
+  kcal_100: number; protein_100: number; carbs_100: number; fat_100: number; default_grams: number;
 };
 
 export const sum = (items: Pick<Item, 'kcal' | 'protein' | 'carbs' | 'fat'>[]) =>
@@ -32,83 +36,102 @@ export function dayRange(d = new Date()) {
   return { from: a.toISOString(), to: b.toISOString() };
 }
 
-const PHOTOS = 'meal-photos';
+// ───────── صور الوجبات: بتتحفظ على الموبايل بس، مش بتترفع ─────────
+const PHOTO_DIR = `${FileSystem.documentDirectory}meal-photos/`;
+
+// الصورة اللي بتطلع من الكاميرا في الـ cache وممكن النظام يمسحها، فبننسخها لمكان دايم
+export async function keepPhoto(uri: string): Promise<string | null> {
+  try {
+    await FileSystem.makeDirectoryAsync(PHOTO_DIR, { intermediates: true });
+    const dest = `${PHOTO_DIR}${Date.now()}.jpg`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  } catch {
+    return null; // نحفظ الوجبة من غير صورة
+  }
+}
+
+async function removePhoto(uri: string | null) {
+  if (uri?.startsWith(PHOTO_DIR)) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+}
+
+export async function removeAllPhotos() {
+  await FileSystem.deleteAsync(PHOTO_DIR, { idempotent: true }).catch(() => {});
+}
+
+// ───────── API ─────────
 
 export async function mealsForDay(d = new Date()): Promise<MealRow[]> {
   const { from, to } = dayRange(d);
-  const { data, error } = await supabase
-    .from('meals')
-    .select('id,title,eaten_at,photo_path,meal_items(name,grams,kcal,protein,carbs,fat,food_id,confidence)')
-    .gte('eaten_at', from).lt('eaten_at', to)
-    .order('eaten_at', { ascending: false });
-  if (error) throw error;
-  const meals = (data ?? []) as MealRow[];
-
-  // الصور خاصة، فبنعمل لينكات مؤقتة (ساعة) للعرض. لو فشلت الوجبة تتعرض بأيقونة.
-  const paths = meals.map((m) => m.photo_path).filter((p): p is string => Boolean(p));
-  if (paths.length) {
-    const { data: signed } = await supabase.storage.from(PHOTOS).createSignedUrls(paths, 3600);
-    const byPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
-    for (const m of meals) m.photo_url = m.photo_path ? byPath.get(m.photo_path) ?? null : null;
-  }
+  const { meals } = await api<{ meals: MealRow[] }>(`/meals?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   return meals;
 }
 
-export async function saveMeal(userId: string, title: string, items: Item[], source: 'scan' | 'manual', photoPath?: string | null) {
-  const { data: meal, error } = await supabase
-    .from('meals').insert({ user_id: userId, title, source, photo_path: photoPath ?? null }).select('id').single();
-  if (error) throw error;
-  const { error: e2 } = await supabase.from('meal_items').insert(items.map((i) => ({ ...i, meal_id: meal.id, user_id: userId })));
-  if (e2) {
-    await supabase.from('meals').delete().eq('id', meal.id); // لا نترك وجبة فاضية
-    throw e2;
+export async function saveMeal(title: string, items: Item[], source: 'scan' | 'manual', photoUri?: string | null) {
+  const { id } = await api<{ id: string }>('/meals', {
+    method: 'POST',
+    body: { title, source, photo_uri: photoUri ?? null, items },
+  });
+  return id;
+}
+
+export async function deleteMeal(meal: Pick<MealRow, 'id' | 'photo_uri'>) {
+  await api(`/meals/${meal.id}`, { method: 'DELETE' });
+  await removePhoto(meal.photo_uri); // ما نسيبش صور يتيمة
+}
+
+// البحث على السيرفر بيتجاهل الهمزات والتشكيل والتاء المربوطة و"ال"
+export async function searchFoods(q: string): Promise<Food[]> {
+  try {
+    const { foods } = await api<{ foods: Food[] }>(`/foods?q=${encodeURIComponent(q)}`);
+    return foods;
+  } catch {
+    return [];
   }
-  return meal.id as string;
-}
-
-export async function deleteMeal(meal: Pick<MealRow, 'id' | 'photo_path'>) {
-  const { error } = await supabase.from('meals').delete().eq('id', meal.id);
-  if (error) throw error;
-  if (meal.photo_path) await supabase.storage.from(PHOTOS).remove([meal.photo_path]); // ما نسيبش صور يتيمة
-}
-
-// البحث على السيرفر بيتجاهل الهمزات والتشكيل والتاء المربوطة و"ال" (search_foods في 0002_fixes.sql)
-export async function searchFoods(q: string) {
-  const { data } = await supabase.rpc('search_foods', { q });
-  return data ?? [];
 }
 
 export async function analyzePhoto(base64: string): Promise<
   { ok: true; items: Item[]; unmatched: string[]; used: number } | { ok: false; reason: 'limit' | 'failed' }
 > {
-  const { data, error } = await supabase.functions.invoke('analyze-meal', { body: { image_base64: base64 } });
-  if (error) {
-    const status = (error as { context?: { status?: number } }).context?.status;
-    return { ok: false, reason: status === 402 ? 'limit' : 'failed' };
+  try {
+    const data = await api<{ items: Item[]; unmatched?: string[]; used: number }>('/scan', {
+      method: 'POST',
+      body: { image_base64: base64 },
+    });
+    return { ok: true, items: data.items, unmatched: data.unmatched ?? [], used: data.used };
+  } catch (e) {
+    return { ok: false, reason: e instanceof ApiError && e.status === 402 ? 'limit' : 'failed' };
   }
-  return { ok: true, items: data.items, unmatched: data.unmatched ?? [], used: data.used };
 }
 
-// بنفس تعريف "النهارده" اللي السيرفر بيحسب بيه الحد (توقيت مصر)
+// بنفس تعريف "النهارده" اللي السيرفر بيحسب بيه الحد (توقيت القاهرة)
 export async function todayScanCount(): Promise<number> {
-  const { data } = await supabase.rpc('scans_used_today');
-  return typeof data === 'number' ? data : 0;
+  try {
+    return (await api<{ used: number }>('/scan/usage')).used;
+  } catch {
+    return 0;
+  }
+}
+
+async function summarySince(since: Date) {
+  const { meals } = await api<{ meals: { eaten_at: string; kcal: number }[] }>(
+    `/meals/summary?since=${encodeURIComponent(since.toISOString())}`,
+  );
+  return meals;
 }
 
 // أيام التسجيل في آخر 35 يوم (بتوقيت الجهاز)
 export async function loggedDays(): Promise<Set<string>> {
   const since = new Date(); since.setDate(since.getDate() - 35);
-  const { data } = await supabase.from('meals').select('eaten_at').gte('eaten_at', since.toISOString());
-  return new Set((data ?? []).map((m: { eaten_at: string }) => dayKey(new Date(m.eaten_at))));
+  return new Set((await summarySince(since)).map((m) => dayKey(new Date(m.eaten_at))));
 }
 
 export async function kcalByDay(days = 14): Promise<{ day: string; kcal: number }[]> {
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (days - 1));
-  const { data } = await supabase.from('meals').select('eaten_at,meal_items(kcal)').gte('eaten_at', since.toISOString());
   const map = new Map<string, number>();
-  for (const m of (data ?? []) as { eaten_at: string; meal_items: { kcal: number }[] }[]) {
+  for (const m of await summarySince(since)) {
     const k = dayKey(new Date(m.eaten_at));
-    map.set(k, (map.get(k) ?? 0) + m.meal_items.reduce((a, i) => a + i.kcal, 0));
+    map.set(k, (map.get(k) ?? 0) + m.kcal);
   }
   return Array.from({ length: days }, (_, i) => {
     const d = new Date(since); d.setDate(d.getDate() + i);

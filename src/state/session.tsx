@@ -1,10 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api, ApiError, loadToken, setToken, setUnauthorizedHandler } from '../lib/api';
 import { initPurchases, logoutPurchases } from '../lib/purchases';
 
+export type User = { id: string; email: string };
 export type ProfileRow = {
-  id: string;
   display_name: string | null;
   onboarded: boolean;
   kcal_goal: number;
@@ -12,70 +11,92 @@ export type ProfileRow = {
   carbs_goal: number;
   fat_goal: number;
 };
+type Me = { user: User; profile: ProfileRow | null; premium: boolean };
 
 type Ctx = {
-  session: Session | null;
+  user: User | null;
   profile: ProfileRow | null;
   premium: boolean;
   loading: boolean;
+  // true when the app has a saved session but couldn't reach the server
+  offline: boolean;
   refresh: () => Promise<void>;
+  signIn: (token: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
 const SessionCtx = createContext<Ctx>({
-  session: null, profile: null, premium: false, loading: true,
-  refresh: async () => {}, signOut: async () => {},
+  user: null, profile: null, premium: false, loading: true, offline: false,
+  refresh: async () => {}, signIn: async () => {}, signOut: async () => {},
 });
 export const useSession = () => useContext(SessionCtx);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [premium, setPremium] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
+  const purchasesUser = useRef<string | null>(null);
 
-  const load = useCallback(async (s: Session | null) => {
-    if (!s) {
-      setProfile(null);
-      setPremium(false);
-      return;
+  const clear = useCallback(async () => {
+    await setToken(null);
+    setUser(null);
+    setProfile(null);
+    setPremium(false);
+    setOffline(false);
+    if (purchasesUser.current) {
+      purchasesUser.current = null;
+      await logoutPurchases();
     }
-    const [p, e] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle(),
-      supabase.from('entitlements').select('is_premium,expires_at').eq('user_id', s.user.id).maybeSingle(),
-    ]);
-    setProfile((p.data as ProfileRow) ?? null);
-    const ent = e.data as { is_premium: boolean; expires_at: string | null } | null;
-    setPremium(Boolean(ent?.is_premium && (!ent.expires_at || new Date(ent.expires_at) > new Date())));
   }, []);
 
+  const load = useCallback(async () => {
+    try {
+      const me = await api<Me>('/me');
+      setUser(me.user);
+      setProfile(me.profile);
+      setPremium(me.premium);
+      setOffline(false);
+      if (purchasesUser.current !== me.user.id) {
+        purchasesUser.current = me.user.id;
+        initPurchases(me.user.id); // app_user_id = our user id → the webhook knows whose subscription it is
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await clear();
+      else setOffline(true); // keep the saved session; the gate shows a retry screen
+    }
+  }, [clear]);
+
   useEffect(() => {
-    // onAuthStateChange بيبعت INITIAL_SESSION أول ما يشتغل، فمش محتاجين getSession كمان.
-    let lastUser: string | null | undefined;
-    const { data: sub } = supabase.auth.onAuthStateChange((evt, s) => {
-      setSession(s);
-      const uid = s?.user.id ?? null;
-      if (uid === lastUser && evt !== 'USER_UPDATED') return; // تجديد التوكن مش محتاج إعادة تحميل
-      lastUser = uid;
-      if (uid) initPurchases(uid);
-      // loading لحد ما البروفايل يوصل، عشان البوابة ما تفتحش الرئيسية قبل الإعداد الأولي
-      setLoading(true);
-      // نداء supabase جوه الـ callback مباشرة ممكن يعلّق، فبنأجّله
-      setTimeout(() => { load(s).finally(() => setLoading(false)); }, 0);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [load]);
+    setUnauthorizedHandler(() => { clear(); });
+    (async () => {
+      if (await loadToken()) await load();
+      setLoading(false);
+    })();
+    return () => setUnauthorizedHandler(null);
+  }, [load, clear]);
 
   const value = useMemo<Ctx>(
     () => ({
-      session, profile, premium, loading,
-      refresh: () => load(session),
+      user, profile, premium, loading, offline,
+      refresh: async () => {
+        setLoading(true);
+        await load();
+        setLoading(false);
+      },
+      signIn: async (token: string) => {
+        await setToken(token);
+        setLoading(true);
+        await load();
+        setLoading(false);
+      },
       signOut: async () => {
-        await logoutPurchases();
-        await supabase.auth.signOut();
+        await api('/auth/logout', { method: 'POST' }).catch(() => {});
+        await clear();
       },
     }),
-    [session, profile, premium, loading, load],
+    [user, profile, premium, loading, offline, load, clear],
   );
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }

@@ -1,55 +1,101 @@
 # Snapbite (سناب بايت)
 
-تطبيق تتبع سعرات بالذكاء الاصطناعي: صوّر الوجبة، وتتحسب السعرات والماكروز. React Native (Expo) + Supabase + RevenueCat.
+تطبيق تتبع سعرات بالذكاء الاصطناعي: صوّر الوجبة، وتتحسب السعرات والماكروز. React Native (Expo) + Cloudflare Workers + D1 + RevenueCat.
 
-> **حالة الكود:** اختبارات المنطق (`npm test`) ناجحة، و`npm run typecheck` نظيف، والـ Edge Functions بتعدّي `deno check`، والـ migrations اتجربت على Postgres 16. لكن **التطبيق نفسه لسه ما اتشغّلش على جهاز**، فتوقّع تصلّح شوية أخطاء أول تشغيل.
+> **حالة الكود:** اختبارات المنطق (`npm test`) ناجحة، وفحص الأنواع نظيف في التطبيق والسيرفر، وحزمة Android بتتبني (`npx expo export`)، والـ API اتجرّب كامل على D1 محلي (`server/scripts/smoke.mjs`). لكن **التطبيق نفسه لسه ما اتشغّلش على جهاز**، فتوقّع تصلّح شوية أخطاء أول تشغيل.
 
 ## الأجزاء
 - `app/` شاشات expo-router: `(auth)` دخول + إعداد أولي، `(tabs)` رئيسية/مجتمع/تقدم/حساب، `scan`، `search`، `result`، `paywall`.
-- `src/lib/` عميل Supabase، حساب الأهداف، الوجبات، RevenueCat.
-- `supabase/migrations/0001_init.sql` الجداول + RLS + دالة الحد اليومي + bucket الصور + 16 أكلة مصرية (قيم تقديرية، راجعها).
-- `supabase/migrations/0002_fixes.sql` اليوم بتوقيت مصر، بحث عربي (`search_foods`)، قفل إضافة الأكلات على المستخدمين، قفل المجتمع على غير المسجّلين.
-- `supabase/functions/` `analyze-meal` (تحليل الصورة + الحد اليومي)، `revenuecat-webhook` (يكتب الاشتراك)، `sync-entitlement` (يحدّث الاشتراك فوراً بعد الشراء)، `delete-account`.
+- `src/lib/` عميل الـ API (`api.ts`)، حساب الأهداف، الوجبات، RevenueCat.
+- `server/` الـ API على Cloudflare Workers:
+  - `src/index.ts` كل الـ endpoints: حسابات، وجبات، وزن، بحث أكلات، مسح الصور، مجتمع، اشتراكات، حذف الحساب.
+  - `src/auth.ts` تشفير كلمات السر (PBKDF2) والـ tokens.
+  - `src/logic.ts` منطق نقي متختبر: تحليل رد النموذج، مطابقة الأكلات، الاشتراكات، توقيت القاهرة.
+  - `migrations/0001_init.sql` جداول D1 + 16 أكلة مصرية (قيم تقديرية، راجعها).
+  - `scripts/smoke.mjs` اختبار شامل للـ API على سيرفر شغّال.
 
-## التشغيل
+## السيرفر (Cloudflare)
+محتاج حساب Cloudflare مجاني. كل الأوامر من فولدر `server/`:
+
+```bash
+cd server
+npm install
+npx wrangler login                      # بيفتح المتصفح لتسجيل الدخول في Cloudflare
+npx wrangler d1 create snapbite         # انسخ database_id اللي بيطلع وحطه في wrangler.toml
+npm run db:migrate:remote               # ينشئ الجداول ويضيف الأكلات
+npx wrangler secret put VISION_API_KEY  # مفتاح Anthropic من console.anthropic.com
+npm run deploy                          # بيطبع عنوان السيرفر: https://snapbite-api.<اسمك>.workers.dev
+```
+
+حط العنوان اللي طلع في `.env` بتاع التطبيق كـ `EXPO_PUBLIC_API_URL`.
+
+**الإعدادات في `wrangler.toml`:**
+- `VISION_MODEL`: الافتراضي `claude-opus-5-5`. لو عايز تكلفة أقل لكل مسحة جرّب `claude-sonnet-5-5` أو `claude-haiku-5-5`، وقارن الدقة على صور أكل حقيقية قبل ما تثبّت الاختيار.
+- `RESEND_FROM`: لاسترجاع كلمة السر بالإيميل (اختياري، تحت).
+
+**التحليل:** بيستخدم Anthropic SDK مع structured outputs (رد JSON مضمون الشكل)، ومفعّل فيه server-side fallback: لو النموذج رفض الطلب، الـ API يعيده على نموذج بديل تلقائياً.
+
+**التشغيل محلياً:**
+```bash
+cd server
+npm run db:migrate:local
+echo 'VISION_API_KEY=sk-ant-...' > .dev.vars   # الملف ده مش بيترفع على git
+npm run dev                                     # http://127.0.0.1:8787
+node scripts/smoke.mjs                          # في terminal تاني
+```
+
+### الحدود المجانية في Cloudflare
+- Workers: 100 ألف طلب في اليوم.
+- D1: 5 جيجا، ومفيش حد على عدد المشاريع زي Supabase، ومش بيتوقف لو مفيش نشاط.
+- كل طلب ليه 10 ms من وقت المعالج في الباقة المجانية. تشفير كلمة السر عند الدخول والتسجيل بياخد حوالي 8 ms، فمظبوط عليها. لو ظهر خطأ 1102 في الدخول، الباقة المدفوعة (5 دولار في الشهر) بتحلها، وتقدر وقتها ترفع `PBKDF2_ITERATIONS` في `server/src/auth.ts` والحسابات القديمة هتتحدّث لوحدها مع أول دخول.
+
+### صور الوجبات
+بتتحفظ **على الموبايل بس** (مش بتترفع)، فمش محتاجين تخزين على السيرفر. لو المستخدم غيّر الموبايل، الوجبات بتفضل بس من غير صورها.
+
+### استرجاع كلمة السر (اختياري)
+مقفول لحد ما تظبطه. بيبعت كود 6 أرقام بالإيميل عن طريق [Resend](https://resend.com) (مجاني لحد 100 إيميل في اليوم):
+1. اعمل حساب في Resend وأكّد الدومين بتاعك.
+2. `npx wrangler secret put RESEND_API_KEY`
+3. حط في `wrangler.toml`: `RESEND_FROM = "Snapbite <no-reply@yourdomain.com>"` واعمل `npm run deploy`.
+
+### إضافة أكلات
+المستخدمين مش بيقدروا يضيفوا أكلات للقاعدة العامة. الإضافة من لوحة Cloudflare (D1 ← snapbite ← Console) أو:
+```bash
+npx wrangler d1 execute snapbite --remote --command "INSERT INTO foods (name_ar, name_en, kcal_100, protein_100, carbs_100, fat_100, default_grams) VALUES ('مسقعة', 'Moussaka', 120, 3, 9, 8, 200)"
+```
+الأصناف اللي ليها تطابق في القاعدة بتاخد قيمها. اللي مالهاش تطابق بتاخد تقدير النموذج من الصورة وبتتعلّم "تقديري" عشان المستخدم يراجعها.
+
+## التطبيق
 ```bash
 npm install
-npx expo install --fix        # يظبط نسخ الحزم على نسخة Expo
-cp .env.example .env          # املا المفاتيح
+cp .env.example .env          # حط EXPO_PUBLIC_API_URL ومفاتيح RevenueCat
 npm test                      # اختبارات المنطق
+npm run typecheck
 npx expo prebuild && npx expo run:android   # الدفع يحتاج dev build، مش Expo Go
 ```
-
-## Supabase
-1. أنشئ مشروع. شغّل `0001_init.sql` وبعده `0002_fixes.sql` من `supabase/migrations/` (SQL editor أو `supabase db push`).
-2. Auth → فعّل Email. (اختياري: أوقف تأكيد الإيميل أثناء التطوير.)
-3. الأسرار ثم النشر:
-```bash
-supabase secrets set VISION_API_KEY=... REVENUECAT_WEBHOOK_SECRET=اختار_قيمة_طويلة REVENUECAT_API_KEY=sk_...
-supabase functions deploy analyze-meal
-supabase functions deploy delete-account
-supabase functions deploy sync-entitlement
-supabase functions deploy revenuecat-webhook --no-verify-jwt
-```
-- `VISION_API_KEY`: مفتاح Anthropic API من console.anthropic.com.
-- `VISION_MODEL` (اختياري): الافتراضي `claude-opus-5-5`. لو عايز تكلفة أقل لكل مسحة جرّب `claude-sonnet-5-5` أو `claude-haiku-5-5`، وقارن الدقة على صور أكل حقيقية قبل ما تثبّت الاختيار.
-- `REVENUECAT_API_KEY`: الـ **Secret API key (v1)** من RevenueCat → Project settings → API keys. ده سر، مكانه Supabase بس، مش `.env`.
-
-`analyze-meal` بيستخدم Anthropic SDK مع structured outputs (رد JSON مضمون الشكل)، ومفعّل فيه server-side fallback: لو النموذج رفض الطلب، السيرفر يعيده على نموذج بديل تلقائياً.
+`package-lock.json` متثبّت عشان النسخ تفضل ثابتة. نسخ React Navigation متثبّتة في `overrides` في `package.json` لأن expo-router 4 بيعتمد على نسخها القديمة.
 
 ## الدفع (RevenueCat)
 1. أنشئ التطبيقين (iOS/Android) في RevenueCat، وضيف منتجين اشتراك (شهري + سنوي) في App Store Connect و Google Play.
-2. أنشئ entitlement اسمه **`plus`** (لازم يطابق `ENTITLEMENT` في `src/lib/purchases.ts`) واربط المنتجين، وحطهم في offering الـ `current` كـ Monthly و Annual.
-3. Integrations → Webhooks: URL = `https://<project>.supabase.co/functions/v1/revenuecat-webhook`، و Authorization header = `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
-4. حط مفاتيح SDK في `.env`. الأسعار بتتعرض من المتجر (مش مكتوبة في الكود). التطبيق بيعمل `logIn(supabaseUserId)` عشان الـ webhook يربط الاشتراك بالمستخدم.
-5. بعد الشراء أو استرجاع المشتريات، التطبيق بينادي `sync-entitlement` اللي بيسأل RevenueCat مباشرة، فالاشتراك بيتفعّل فوراً من غير ما يستنى الـ webhook. وحدث `TRANSFER` (استرجاع على حساب جديد) بيتزامن بنفس الطريقة.
-6. اختبر بـ sandbox/license testers قبل النشر.
+2. أنشئ entitlement اسمه **`plus`** (لازم يطابق `ENTITLEMENT` في `src/lib/purchases.ts` و`ENTITLEMENT_ID` في `server/src/index.ts`) واربط المنتجين، وحطهم في offering الـ `current` كـ Monthly و Annual.
+3. أسرار السيرفر:
+   ```bash
+   npx wrangler secret put REVENUECAT_WEBHOOK_SECRET   # أي نص طويل عشوائي
+   npx wrangler secret put REVENUECAT_API_KEY          # Secret API key (v1) من RevenueCat ← Project settings ← API keys
+   ```
+4. Integrations ← Webhooks: URL = `https://snapbite-api.<اسمك>.workers.dev/billing/webhook`، و Authorization header = `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
+5. حط مفاتيح SDK العامة في `.env`. الأسعار بتتعرض من المتجر. التطبيق بيعمل `logIn(userId)` عشان الـ webhook يعرف الاشتراك بتاع مين.
+6. بعد الشراء أو الاسترجاع، التطبيق بينادي `/billing/sync` اللي بيسأل RevenueCat مباشرة، فالاشتراك بيتفعّل فوراً. وحدث `TRANSFER` (استرجاع على حساب جديد) بيتزامن بنفس الطريقة.
+7. اختبر بـ sandbox/license testers قبل النشر.
 
 ## الحد المجاني
-3 مسحات/يوم بتوقيت القاهرة، يتحقق منه السيرفر في `consume_scan` (ذرّي) حسب جدول `entitlements`، مش من التطبيق. لو فشل التحليل بيتم رد المسحة.
+3 مسحات/يوم بتوقيت القاهرة. السيرفر هو اللي بيعدّ (بأمر واحد ذرّي في D1)، مش التطبيق. لو فشل التحليل بيتم رد المسحة.
 
-## قاعدة الأكلات
-الأصناف اللي ليها تطابق في جدول `foods` بتاخد قيمه. اللي مالهاش تطابق بتاخد تقدير النموذج من الصورة وبتتعلّم "تقديري" عشان المستخدم يراجعها. المستخدمين مش بيقدروا يضيفوا أكلات؛ الإضافة من لوحة Supabase.
+## الأمان
+- كلمات السر متشفرة بـ PBKDF2-SHA256 بملح عشوائي. الـ tokens عشوائية (256 bit) والسيرفر بيخزّن الـ hash بتاعها بس، وفي الموبايل محفوظة في SecureStore.
+- الدخول بيتقفل ربع ساعة بعد 10 محاولات غلط لنفس الإيميل.
+- كل endpoint بيفلتر بالـ user_id من الـ token، فمحدش يقدر يقرا أو يمسح بيانات حد تاني (متجرّب في `smoke.mjs`).
+- مفيش تأكيد للإيميل عند التسجيل.
 
 ## لسه ناقص / قرارات عليك
 - لينكات الخصوصية والشروط في `account.tsx` placeholder (`example.com`)؛ المتاجر بتطلبها.
@@ -63,3 +109,4 @@ supabase functions deploy revenuecat-webhook --no-verify-jwt
 npm i -g eas-cli && eas login
 eas build -p android --profile preview   # يطلع APK (مظبوط في eas.json)
 ```
+`EXPO_PUBLIC_API_URL` بيتحط جوه الـ APK وقت البناء. `.env` مش بيترفع لـ EAS (لأنه في `.gitignore`)، فحط المتغيرات في EAS: `eas env:create --name EXPO_PUBLIC_API_URL --value https://... --environment preview`. لو بتبني على جهازك (`npx expo run:android`) الـ `.env` كفاية.

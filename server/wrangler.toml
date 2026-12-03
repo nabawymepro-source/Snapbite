@@ -1,0 +1,24 @@
+# Snapbite API (Cloudflare Worker). Setup steps are in the README.
+name = "snapbite-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "snapbite"
+# Replace with the id printed by: npx wrangler d1 create snapbite
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Model for photo analysis. Cheaper options: claude-sonnet-5-5, claude-haiku-5-5.
+VISION_MODEL = "claude-opus-5-5"
+# Sender for password-reset emails (a domain verified in Resend), e.g. "Snapbite <no-reply@yourdomain.com>".
+# Leave empty to turn password reset off.
+RESEND_FROM = ""
+
+# Secrets (set with `npx wrangler secret put NAME`, never in this file):
+#   VISION_API_KEY             Anthropic API key
+#   REVENUECAT_WEBHOOK_SECRET  any long random string, also entered in RevenueCat's webhook settings
+#   REVENUECAT_API_KEY         RevenueCat secret API key (v1)
+#   RESEND_API_KEY             only if password reset is turned on

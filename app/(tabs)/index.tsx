@@ -135,7 +135,7 @@ export default function Home() {
           return (
             <View key={m.id} style={[{ backgroundColor: '#fff', borderRadius: 22, padding: 12, flexDirection: 'row', gap: 12, alignItems: 'center' }, shadow]}>
               <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: '#EDE4D9', alignItems: 'center', justifyContent: 'center' }}>
-                {m.photo_url ? <Image source={{ uri: m.photo_url }} style={{ width: 84, height: 84, borderRadius: 16 }} /> : <Ionicons name="restaurant" size={30} color="#9C5A32" />}
+                {m.photo_uri ? <Image source={{ uri: m.photo_uri }} style={{ width: 84, height: 84, borderRadius: 16 }} /> : <Ionicons name="restaurant" size={30} color="#9C5A32" />}
               </View>
               <View style={{ flex: 1, gap: 6 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>

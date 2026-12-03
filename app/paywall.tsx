@@ -7,13 +7,16 @@ import { router } from 'expo-router';
 import { colors, fonts, shadow } from '../src/theme';
 import { buy, getPackages, restore } from '../src/lib/purchases';
 import { useSession } from '../src/state/session';
-import { supabase } from '../src/lib/supabase';
+import { api } from '../src/lib/api';
 
 // بعد الشراء/الاسترجاع: نطلب من السيرفر يقرأ الاشتراك من RevenueCat ويحدّث entitlements فوراً.
 // لو المزامنة فشلت (مثلاً REVENUECAT_API_KEY مش متظبط)، نستنى الـ webhook شوية.
 async function syncPremium() {
-  const { error } = await supabase.functions.invoke('sync-entitlement');
-  if (error) await new Promise((res) => setTimeout(res, 3000));
+  try {
+    await api('/billing/sync', { method: 'POST' });
+  } catch {
+    await new Promise((res) => setTimeout(res, 3000));
+  }
 }
 
 const perks: { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string }[] = [

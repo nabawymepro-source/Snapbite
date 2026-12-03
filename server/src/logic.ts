@@ -1,4 +1,4 @@
-// منطق نقي (بدون Deno/Supabase) علشان يتختبر بسهولة.
+// منطق نقي (من غير Cloudflare) علشان يتختبر بسهولة بـ node --test.
 
 export const FREE_DAILY_SCANS = 3;
 
@@ -177,7 +177,7 @@ export function buildMealItems(
 const ACTIVE = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'TEST']);
 const ENDED = new Set(['EXPIRATION']);
 // CANCELLATION: يظل مفعلاً حتى expiration_at_ms. BILLING_ISSUE: نحترم expiration.
-// TRANSFER مش هنا: الحدث مفيهوش تاريخ انتهاء، فبنسأل RevenueCat عن الحالة الحقيقية (انظر revenuecat.ts).
+// TRANSFER مش هنا: الحدث مفيهوش تاريخ انتهاء، فبنسأل RevenueCat عن الحالة الحقيقية (syncEntitlement في index.ts).
 export function entitlementFromEvent(ev: {
   type: string;
   expiration_at_ms?: number | null;
@@ -208,4 +208,27 @@ export function entitlementFromSubscriber(
   }
   const latest = new Date(Math.max(...dates.map((d) => new Date(d).getTime())));
   return { is_premium: latest.getTime() > now.getTime(), expires_at: latest.toISOString(), product_id: e.product_identifier ?? null };
+}
+
+// تاريخ اليوم بتوقيت القاهرة (YYYY-MM-DD). الحد اليومي للمسح بيتصفّر 12 بالليل بتوقيت مصر.
+export function cairoDay(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+// بحث في الأكلات يتجاهل الهمزات والتشكيل والتاء المربوطة و"ال". الأقرب الأول.
+export function searchFoodRows<T extends { name_ar: string; name_en?: string | null }>(foods: T[], q: string, limit = 15): T[] {
+  const nq = normAr(q);
+  const lq = q.trim().toLowerCase();
+  const scored: { f: T; s: number }[] = [];
+  for (const f of foods) {
+    const n = normAr(f.name_ar);
+    let s = -1;
+    if (n === nq) s = 3;
+    else if (n.startsWith(nq)) s = 2;
+    else if (n.includes(nq)) s = 1;
+    else if (lq && f.name_en?.toLowerCase().includes(lq)) s = 0;
+    if (s >= 0) scored.push({ f, s });
+  }
+  scored.sort((a, b) => b.s - a.s || a.f.name_ar.localeCompare(b.f.name_ar, 'ar'));
+  return scored.slice(0, limit).map((x) => x.f);
 }

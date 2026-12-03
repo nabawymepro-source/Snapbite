@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Alert, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../../src/lib/supabase';
-import { computeGoals, type Profile } from '../../src/lib/goals';
+import { api, errorMessage } from '../../src/lib/api';
+import { type Profile } from '../../src/lib/goals';
 import { localDateISO } from '../../src/lib/dates';
 import { useSession } from '../../src/state/session';
 import { Button, Chips, Field } from '../../src/components/ui';
@@ -11,7 +11,7 @@ import { colors, fonts } from '../../src/theme';
 const label = (t: string) => <Text style={{ fontFamily: fonts.semibold, fontSize: 15, textAlign: 'left' }}>{t}</Text>;
 
 export default function Onboarding() {
-  const { session, refresh } = useSession();
+  const { refresh } = useSession();
   const [name, setName] = useState('');
   const [sex, setSex] = useState<Profile['sex'] | null>(null);
   const [year, setYear] = useState('');
@@ -22,21 +22,23 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    const by = Number(year), hc = Number(h), wk = Number(w);
+    const by = Number(year), hc = Number(h), wk = Number(w.replace(',', '.'));
     if (!sex || !goal || !activity) return Alert.alert('كمّل الاختيارات');
     if (!(by > 1930 && by <= new Date().getFullYear() - 14)) return Alert.alert('سنة الميلاد مش مظبوطة');
     if (!(hc >= 120 && hc <= 230)) return Alert.alert('الطول بالسنتيمتر (120–230)');
     if (!(wk >= 30 && wk <= 300)) return Alert.alert('الوزن بالكيلو (30–300)');
-    const g = computeGoals({ sex, birth_year: by, height_cm: hc, weight_kg: wk, goal, activity });
     setBusy(true);
-    const uid = session!.user.id;
-    const { error } = await supabase.from('profiles').update({
-      display_name: name.trim() || null, sex, birth_year: by, height_cm: hc, weight_kg: wk, goal, activity,
-      kcal_goal: g.kcal, protein_goal: g.protein, carbs_goal: g.carbs, fat_goal: g.fat, onboarded: true,
-    }).eq('id', uid);
-    if (!error) await supabase.from('weight_logs').upsert({ user_id: uid, weight_kg: wk, logged_on: localDateISO() }, { onConflict: 'user_id,logged_on' });
+    try {
+      // السيرفر بيحسب الأهداف (سعرات وماكروز) من البيانات دي، وبيسجّل الوزن كأول قراءة
+      await api('/profile', {
+        method: 'PUT',
+        body: { display_name: name.trim() || null, sex, birth_year: by, height_cm: hc, weight_kg: wk, goal, activity, today: localDateISO() },
+      });
+    } catch (e) {
+      setBusy(false);
+      return Alert.alert('حصلت مشكلة', errorMessage(e));
+    }
     setBusy(false);
-    if (error) return Alert.alert('حصلت مشكلة', error.message);
     await refresh();
   }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPremium, dailyLimit, parseDetected, matchFood, buildMealItems, entitlementFromEvent, entitlementFromSubscriber, normAr } from '../supabase/functions/_shared/logic.ts';
+import { isPremium, dailyLimit, parseDetected, matchFood, buildMealItems, entitlementFromEvent, entitlementFromSubscriber, normAr, cairoDay, searchFoodRows } from '../server/src/logic.ts';
 
 const foods = [
   { id: '1', name_ar: 'كشري', kcal_100: 150, protein_100: 4.5, carbs_100: 27, fat_100: 2.8 },
@@ -94,4 +94,17 @@ test('webhook events', () => {
   assert.equal(entitlementFromEvent({ type: 'CANCELLATION', expiration_at_ms: Date.now() - 1000 }).is_premium, false);
   assert.equal(entitlementFromEvent({ type: 'EXPIRATION', expiration_at_ms: Date.now() - 1000 }).is_premium, false);
   assert.equal(entitlementFromEvent({ type: 'SUBSCRIBER_ALIAS' }), null);
+});
+test('cairoDay', () => {
+  assert.equal(cairoDay(new Date('2026-12-03T21:59:00Z')), '2026-12-03'); // 23:59 بتوقيت القاهرة (UTC+2 شتاءً)
+  assert.equal(cairoDay(new Date('2026-12-03T22:01:00Z')), '2026-12-04'); // 00:01 القاهرة، لسه 3 ديسمبر UTC
+  assert.equal(cairoDay(new Date('2026-07-01T21:30:00Z')), '2026-07-02'); // صيفاً UTC+3
+});
+test('searchFoodRows', () => {
+  const rows = [...foods, { id: '5', name_ar: 'أرز بلبن', name_en: 'Rice pudding', kcal_100: 130, protein_100: 3, carbs_100: 22, fat_100: 3 }];
+  assert.deepEqual(searchFoodRows(rows, 'الأرز').map((f) => f.id), ['3', '5']);
+  assert.deepEqual(searchFoodRows(rows, 'ارز بلبن').map((f) => f.id), ['5']); // تطابق تام الأول
+  assert.deepEqual(searchFoodRows(rows, 'pudding').map((f) => f.id), ['5']);
+  assert.equal(searchFoodRows(rows, '').length, rows.length);
+  assert.equal(searchFoodRows(rows, 'سوشي').length, 0);
 });
