@@ -47,3 +47,9 @@ supabase functions deploy revenuecat-webhook --no-verify-jwt
 - جودة تحليل الصور وأحجام الحصص محتاجة اختبار حقيقي على أكل مصري؛ قاعدة الأكلات صغيرة وتحتاج توسيع.
 - أيقونة التطبيق والـ splash مش موجودين.
 - الأرقام تقديرية وليست نصيحة طبية.
+
+## بناء APK
+```bash
+npm i -g eas-cli && eas login
+eas build -p android --profile preview   # يطلع APK (مظبوط في eas.json)
+```
