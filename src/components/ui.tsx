@@ -1,8 +1,10 @@
 import { ActivityIndicator, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts } from '../theme';
 
-export function Button({ title, onPress, loading, kind = 'solid', disabled }: {
+export function Button({ title, onPress, loading, kind = 'solid', disabled, icon }: {
   title: string; onPress: () => void; loading?: boolean; kind?: 'solid' | 'outline'; disabled?: boolean;
+  icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const solid = kind === 'solid';
   return (
@@ -16,7 +18,10 @@ export function Button({ title, onPress, loading, kind = 'solid', disabled }: {
       }}
     >
       {loading ? <ActivityIndicator color={solid ? '#fff' : colors.ink} /> :
-        <Text style={{ fontFamily: fonts.semibold, fontSize: 16, color: solid ? '#fff' : colors.ink }}>{title}</Text>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {icon && <Ionicons name={icon} size={20} color={solid ? '#fff' : colors.ink} />}
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 16, color: solid ? '#fff' : colors.ink }}>{title}</Text>
+        </View>}
     </Pressable>
   );
 }

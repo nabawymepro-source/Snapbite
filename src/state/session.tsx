@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, loadToken, setToken, setUnauthorizedHandler } from '../lib/api';
 import { initPurchases, logoutPurchases } from '../lib/purchases';
+import { googleSignOut } from '../lib/google';
 
 export type User = { id: string; email: string };
 export type ProfileRow = {
@@ -41,6 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(async () => {
     await setToken(null);
+    await googleSignOut();
     setUser(null);
     setProfile(null);
     setPremium(false);

@@ -16,6 +16,9 @@ VISION_MODEL = "claude-opus-5-5"
 # Sender for password-reset emails (a domain verified in Resend), e.g. "Snapbite <no-reply@yourdomain.com>".
 # Leave empty to turn password reset off.
 RESEND_FROM = ""
+# Google sign-in: the Web OAuth client ID from Google Cloud Console (comma-separate several).
+# Leave empty to turn Google sign-in off.
+GOOGLE_CLIENT_IDS = ""
 
 # Secrets (set with `npx wrangler secret put NAME`, never in this file):
 #   VISION_API_KEY             Anthropic API key

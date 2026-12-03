@@ -12,7 +12,9 @@
   - `src/auth.ts` تشفير كلمات السر (PBKDF2) والـ tokens.
   - `src/logic.ts` منطق نقي متختبر: تحليل رد النموذج، مطابقة الأكلات، الاشتراكات، توقيت القاهرة.
   - `migrations/0001_init.sql` جداول D1 + 16 أكلة مصرية (قيم تقديرية، راجعها).
-  - `scripts/smoke.mjs` اختبار شامل للـ API على سيرفر شغّال.
+  - `src/google.ts` التأكد من توكنز الدخول بـ Google.
+  - `migrations/0002_google.sql` ربط الحسابات بـ Google.
+  - `scripts/smoke.mjs` و`scripts/google-smoke.mjs` اختبار شامل للـ API على سيرفر شغّال.
 
 ## السيرفر (Cloudflare)
 محتاج حساب Cloudflare مجاني. كل الأوامر من فولدر `server/`:
@@ -58,6 +60,29 @@ node scripts/smoke.mjs                          # في terminal تاني
 2. `npx wrangler secret put RESEND_API_KEY`
 3. حط في `wrangler.toml`: `RESEND_FROM = "Snapbite <no-reply@yourdomain.com>"` واعمل `npm run deploy`.
 
+### الدخول بحساب Google (اختياري)
+زرار "المتابعة بحساب Google" بيظهر جنب الإيميل وكلمة السر لما تظبط الخطوات دي. من غيرها الزرار مخفي والتطبيق شغّال عادي بالإيميل.
+
+من [Google Cloud Console](https://console.cloud.google.com) (مجاني):
+1. اعمل مشروع، وبعدين **APIs & Services ← OAuth consent screen**: اسم التطبيق، إيميل الدعم، ولينك سياسة الخصوصية. اختار External واعمل Publish.
+2. **Credentials ← Create credentials ← OAuth client ID ← Web application**. انسخ الـ Client ID وحطه في المكانين:
+   - `.env` في التطبيق: `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=...` (ولـ EAS: `eas env:create`)
+   - `server/wrangler.toml`: `GOOGLE_CLIENT_IDS = "..."` وبعدين `npm run deploy`
+3. **Create credentials ← OAuth client ID ← Android**: الـ package `com.snapbite.app`، والـ SHA-1 بتاع المفتاح اللي الـ APK متوقّع بيه:
+   - بناء EAS: `eas credentials -p android` بيعرض الـ SHA-1.
+   - بناء محلي (`npx expo run:android`): `cd android && ./gradlew signingReport`.
+   - لما تنشر على Google Play: ضيف كمان SHA-1 بتاع App signing key من Play Console ← Setup ← App signing.
+
+   اعمل Android client لكل SHA-1. لو الـ SHA-1 ناقص، الدخول بيفشل بـ `DEVELOPER_ERROR`.
+
+**إزاي بيشتغل:** التطبيق بياخد ID token من Google ويبعته لـ `/auth/google`. السيرفر بيتأكد من توقيع Google (بالمفاتيح العامة بتاعتها) ومن إن التوكن معمول لتطبيقنا وما انتهاش وإن الإيميل متأكَّد منه، وبعدين يدخّل المستخدم أو يعمله حساب.
+
+**لو الإيميل عليه حساب بكلمة سر:** الحسابين بيتربطوا، وكلمة السر القديمة وكل جلسات الدخول القديمة بتتلغي. ده مقصود: التسجيل بالإيميل مش بيتأكد من الإيميل، فاللي عمل كلمة السر ممكن ما يكونش صاحب الإيميل، لكن Google أكّدت إن اللي داخل دلوقتي هو صاحبه. التطبيق بيقول للمستخدم يعمل كلمة سر جديدة من "نسيت كلمة السر" لو عايز.
+
+**iPhone (بعدين):** محتاج iOS OAuth client، وإضافة الـ plugin في `app.json`: `["@react-native-google-signin/google-signin", { "iosUrlScheme": "com.googleusercontent.apps.<...>" }]`. وقواعد App Store بتطلب "Sign in with Apple" لو فيه دخول بـ Google، والسيرفر جاهز له (جدول `identities`).
+
+**تجربته محلياً من غير Google:** `server/scripts/google-smoke.mjs` بيلعب دور Google (بيعمل مفتاح ويوقّع بيه توكنز)، والتعليمات في أول الملف.
+
 ### إضافة أكلات
 المستخدمين مش بيقدروا يضيفوا أكلات للقاعدة العامة. الإضافة من لوحة Cloudflare (D1 ← snapbite ← Console) أو:
 ```bash
@@ -95,7 +120,7 @@ npx expo prebuild && npx expo run:android   # الدفع يحتاج dev build، 
 - كلمات السر متشفرة بـ PBKDF2-SHA256 بملح عشوائي. الـ tokens عشوائية (256 bit) والسيرفر بيخزّن الـ hash بتاعها بس، وفي الموبايل محفوظة في SecureStore.
 - الدخول بيتقفل ربع ساعة بعد 10 محاولات غلط لنفس الإيميل.
 - كل endpoint بيفلتر بالـ user_id من الـ token، فمحدش يقدر يقرا أو يمسح بيانات حد تاني (متجرّب في `smoke.mjs`).
-- مفيش تأكيد للإيميل عند التسجيل.
+- مفيش تأكيد للإيميل عند التسجيل بالإيميل. الدخول بـ Google بيتأكد من الإيميل.
 
 ## لسه ناقص / قرارات عليك
 - لينكات الخصوصية والشروط في `account.tsx` placeholder (`example.com`)؛ المتاجر بتطلبها.

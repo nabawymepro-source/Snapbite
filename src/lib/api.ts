@@ -63,6 +63,8 @@ const MESSAGES: Record<string, string> = {
   too_many_attempts: 'محاولات كتير غلط. استنى ربع ساعة وجرّب تاني.',
   email_not_configured: 'استرجاع كلمة السر مش متاح حالياً.',
   invalid_code: 'الكود غلط أو انتهت صلاحيته.',
+  invalid_google_token: 'ما قدرناش نتأكد من حساب Google. جرّب تاني.',
+  google_not_configured: 'الدخول بـ Google مش متاح حالياً.',
 };
 export const errorMessage = (e: unknown) =>
   (e instanceof ApiError && MESSAGES[e.code]) || 'حصلت مشكلة. جرّب تاني.';

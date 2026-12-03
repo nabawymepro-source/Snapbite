@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, errorMessage } from '../../src/lib/api';
+import { googleEnabled, googleIdToken } from '../../src/lib/google';
 import { useSession } from '../../src/state/session';
 import { Button, Field } from '../../src/components/ui';
 import { colors, fonts } from '../../src/theme';
@@ -17,6 +18,7 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -39,6 +41,33 @@ export default function Login() {
       });
       await signIn(token);
     });
+  }
+
+  async function withGoogle() {
+    setGoogleBusy(true);
+    try {
+      const g = await googleIdToken();
+      if (!g.ok) {
+        if (g.reason === 'no_play_services') Alert.alert('خدمات Google Play مش متاحة على الجهاز ده', 'سجّل بالإيميل بدلها.');
+        else if (g.reason === 'failed') Alert.alert('حصلت مشكلة', 'ما قدرناش نكمّل بحساب Google. جرّب تاني.');
+        return;
+      }
+      const res = await api<{ token: string; password_removed: boolean }>('/auth/google', {
+        method: 'POST',
+        body: { id_token: g.idToken },
+      });
+      if (res.password_removed) {
+        Alert.alert(
+          'ربطنا حسابك بـ Google',
+          'من دلوقتي ادخل بـ Google. ولو عايز تدخل بالإيميل وكلمة سر كمان، اعمل كلمة سر جديدة من "نسيت كلمة السر".',
+        );
+      }
+      await signIn(res.token);
+    } catch (e) {
+      Alert.alert('حصلت مشكلة', errorMessage(e));
+    } finally {
+      setGoogleBusy(false);
+    }
   }
 
   function sendCode() {
@@ -78,12 +107,23 @@ export default function Login() {
             {mode === 'reset' ? 'هنبعتلك كود على الإيميل تغيّر بيه كلمة السر.' : 'صوّر وجبتك وعرف سعراتها في ثواني.'}
           </Text>
 
+          {googleEnabled && mode !== 'reset' && (
+            <>
+              <Button title="المتابعة بحساب Google" kind="outline" icon="logo-google" onPress={withGoogle} loading={googleBusy} disabled={busy} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+                <Text style={{ fontFamily: fonts.regular, fontSize: 13, color: colors.muted }}>أو بالإيميل</Text>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+              </View>
+            </>
+          )}
+
           <Field label="الإيميل" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" editable={!codeSent} />
 
           {mode !== 'reset' && (
             <>
               <Field label="كلمة السر" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'up' ? 'new-password' : 'password'} />
-              <Button title={mode === 'up' ? 'إنشاء حساب' : 'تسجيل الدخول'} onPress={submit} loading={busy} />
+              <Button title={mode === 'up' ? 'إنشاء حساب' : 'تسجيل الدخول'} onPress={submit} loading={busy} disabled={googleBusy} />
             </>
           )}
 

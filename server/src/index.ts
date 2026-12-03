@@ -7,6 +7,7 @@ import {
   EMAIL_RE, MIN_PASSWORD, SESSION_DAYS,
   hashPassword, newResetCode, newToken, sha256Hex, verifyPassword,
 } from './auth';
+import { googleKeys, verifyGoogleIdToken, type GoogleClaims } from './google';
 import {
   buildMealItems, cairoDay, dailyLimit, DETECTED_SCHEMA, entitlementFromEvent, entitlementFromSubscriber,
   isPremium, parseDetected, searchFoodRows, type FoodRow,
@@ -20,6 +21,10 @@ type Env = {
   REVENUECAT_API_KEY?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
+  // Comma-separated OAuth client IDs that Google ID tokens may be issued for (the Web client ID).
+  GOOGLE_CLIENT_IDS?: string;
+  // Local testing only: where to fetch signing keys instead of Google.
+  GOOGLE_JWKS_URL_FOR_TESTS?: string;
 };
 type Vars = { userId: string; tokenHash: string };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -156,6 +161,67 @@ app.post('/auth/login', async (c) => {
     await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(password), user.id).run();
   }
   return c.json({ token: await createSession(db, user.id), user: { id: user.id, email } });
+});
+
+// Google sign-in. The app sends the ID token from the native Google sheet; we check it
+// with Google's public keys, then sign in, link, or create the account.
+// Password value for accounts that have none (Google-only). Never matches a real hash.
+const NO_PASSWORD = '!';
+
+app.post('/auth/google', async (c) => {
+  const audiences = (c.env.GOOGLE_CLIENT_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (audiences.length === 0) return err(c, 'google_not_configured', 503);
+  const b = await body(c);
+  const idToken = typeof b.id_token === 'string' && b.id_token.length < 8192 ? b.id_token : '';
+
+  let claims: GoogleClaims;
+  try {
+    claims = await verifyGoogleIdToken(idToken, audiences, googleKeys(c.env.GOOGLE_JWKS_URL_FOR_TESTS || undefined));
+  } catch (e) {
+    console.warn('google token rejected', (e as Error).message);
+    return err(c, 'invalid_google_token', 401);
+  }
+
+  const db = c.env.DB;
+  const email = claims.email.trim().toLowerCase();
+  const linked = await db.prepare(
+    'SELECT u.id, u.email FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ? AND i.subject = ?',
+  ).bind('google', claims.sub).first<{ id: string; email: string }>();
+  if (linked) return c.json({ token: await createSession(db, linked.id), user: linked, password_removed: false });
+
+  const existing = await db.prepare('SELECT id, email, password_hash FROM users WHERE email = ?')
+    .bind(email).first<{ id: string; email: string; password_hash: string }>();
+  if (existing) {
+    // Same email as an email/password account: link them. Signups don't verify email, so
+    // whoever set that password may not own the address, while Google just proved this
+    // person does. To stop that kind of account takeover, the old password and every
+    // existing session are dropped; the owner can set a new password through "forgot password".
+    const hadPassword = existing.password_hash !== NO_PASSWORD;
+    await db.batch([
+      db.prepare('INSERT INTO identities (provider, subject, user_id) VALUES (?, ?, ?)').bind('google', claims.sub, existing.id),
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(NO_PASSWORD, existing.id),
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(existing.id),
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(existing.id),
+      db.prepare('DELETE FROM login_attempts WHERE email = ?').bind(email),
+    ]);
+    return c.json({
+      token: await createSession(db, existing.id),
+      user: { id: existing.id, email: existing.email },
+      password_removed: hadPassword,
+    });
+  }
+
+  const id = crypto.randomUUID();
+  try {
+    await db.batch([
+      db.prepare('INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)').bind(id, email, NO_PASSWORD),
+      db.prepare('INSERT INTO profiles (user_id) VALUES (?)').bind(id),
+      db.prepare('INSERT INTO identities (provider, subject, user_id) VALUES (?, ?, ?)').bind('google', claims.sub, id),
+    ]);
+  } catch {
+    return err(c, 'email_taken', 409); // two sign-ins racing; the app can just retry
+  }
+  return c.json({ token: await createSession(db, id), user: { id, email }, password_removed: false });
 });
 
 // Sends a 6-digit code by email (Resend). Always answers the same way, so it can't be
