@@ -28,7 +28,7 @@ export default function Account() {
       <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
         <Text style={{ fontFamily: fonts.bold, fontSize: 26, textAlign: 'left' }}>حسابي</Text>
         <View style={[{ backgroundColor: '#fff', borderRadius: 24, padding: 18, gap: 4 }, shadow]}>
-          <Text style={{ fontFamily: fonts.semibold, fontSize: 17, textAlign: 'left' }}>{profile?.display_name || 'مستخدم لقمة'}</Text>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 17, textAlign: 'left' }}>{profile?.display_name || 'مستخدم Snapbite'}</Text>
           <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'left' }}>{session?.user.email}</Text>
           <Text style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.muted, textAlign: 'left', marginTop: 8 }}>
             هدفك: {profile?.kcal_goal} سعر · بروتين {profile?.protein_goal} · كارب {profile?.carbs_goal} · دهون {profile?.fat_goal}
@@ -36,7 +36,7 @@ export default function Account() {
         </View>
         <View style={[{ backgroundColor: premium ? '#EAF6EE' : colors.ink, borderRadius: 24, padding: 18, gap: 12 }, shadow]}>
           <Text style={{ fontFamily: fonts.bold, fontSize: 18, textAlign: 'left', color: premium ? colors.ink : '#fff' }}>
-            {premium ? 'لقمة بلس مفعّل' : 'لقمة بلس'}
+            {premium ? 'Snapbite Plus مفعّل' : 'Snapbite Plus'}
           </Text>
           {!premium && (
             <>

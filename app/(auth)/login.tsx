@@ -32,7 +32,7 @@ export default function Login() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
-          <Text style={{ fontFamily: fonts.bold, fontSize: 34, textAlign: 'left' }}>لقمة</Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 34, textAlign: 'left' }}>Snapbite</Text>
           <Text style={{ fontFamily: fonts.regular, fontSize: 16, color: colors.muted, textAlign: 'left', marginBottom: 8 }}>
             صوّر وجبتك وعرف سعراتها في ثواني.
           </Text>

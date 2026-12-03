@@ -1,4 +1,4 @@
--- لقمة: المخطط الأساسي + RLS
+-- Snapbite: المخطط الأساسي + RLS
 create extension if not exists pgcrypto;
 
 -- ───────── profiles ─────────

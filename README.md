@@ -1,4 +1,4 @@
-# لقمة (Loqma)
+# Snapbite (سناب بايت)
 
 تطبيق تتبع سعرات بالذكاء الاصطناعي: صوّر الوجبة، وتتحسب السعرات والماكروز. React Native (Expo) + Supabase + RevenueCat.
 

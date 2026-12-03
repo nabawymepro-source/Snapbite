@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "لقمة",
-    "slug": "loqma",
-    "scheme": "loqma",
+    "name": "Snapbite",
+    "slug": "snapbite",
+    "scheme": "snapbite",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.loqma.app",
+      "bundleIdentifier": "com.snapbite.app",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "نستخدم الكاميرا لتصوير وجبتك وحساب سعراتها.",
@@ -16,7 +16,7 @@
       }
     },
     "android": {
-      "package": "com.loqma.app",
+      "package": "com.snapbite.app",
       "permissions": ["CAMERA"]
     },
     "plugins": [

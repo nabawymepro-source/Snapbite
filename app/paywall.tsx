@@ -67,7 +67,7 @@ export default function Paywall() {
         </View>
 
         <View style={{ backgroundColor: colors.ink, borderRadius: 28, padding: 22, gap: 10 }}>
-          <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: '#BDBDBD', textAlign: 'left' }}>لقمة بلس</Text>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: '#BDBDBD', textAlign: 'left' }}>Snapbite Plus</Text>
           <Text style={{ fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: '#fff', textAlign: 'left' }}>صوّر كل وجباتك من غير حد</Text>
           <Text style={{ fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: '#BDBDBD', textAlign: 'left' }}>
             المسح المجاني 3 مرات في اليوم. التسجيل بالكتابة دايماً مجاني.
