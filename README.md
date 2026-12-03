@@ -1,4 +1,4 @@
-# طبقي (Tabqi)
+# لقمة (Loqma)
 
 تطبيق تتبع سعرات بالذكاء الاصطناعي: صوّر الوجبة، وتتحسب السعرات والماكروز. React Native (Expo) + Supabase + RevenueCat.
 

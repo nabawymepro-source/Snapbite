@@ -1,4 +1,4 @@
--- طبقي: المخطط الأساسي + RLS
+-- لقمة: المخطط الأساسي + RLS
 create extension if not exists pgcrypto;
 
 -- ───────── profiles ─────────

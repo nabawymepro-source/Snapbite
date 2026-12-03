@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "طبقي",
-    "slug": "tabqi",
-    "scheme": "tabqi",
+    "name": "لقمة",
+    "slug": "loqma",
+    "scheme": "loqma",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.tabqi.app",
+      "bundleIdentifier": "com.loqma.app",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "نستخدم الكاميرا لتصوير وجبتك وحساب سعراتها.",
@@ -16,7 +16,7 @@
       }
     },
     "android": {
-      "package": "com.tabqi.app",
+      "package": "com.loqma.app",
       "permissions": ["CAMERA"]
     },
     "plugins": [
