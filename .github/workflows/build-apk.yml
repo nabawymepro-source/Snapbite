@@ -1,6 +1,7 @@
 # Builds an installable Android APK on GitHub's servers.
 # Run it from the Actions tab (Build Android APK → Run workflow), or it runs on every push
-# that touches the app. The APK is on the run page, under "Artifacts" (snapbite-apk).
+# that touches the app. The APK is published at Releases → "Snapbite APK (latest build)"
+# and also on the run page, under "Artifacts" (snapbite-apk).
 #
 # Optional settings (Settings → Secrets and variables → Actions):
 #   Variables:  EXPO_PUBLIC_API_URL              address of your Cloudflare server
@@ -20,6 +21,9 @@ on:
 concurrency:
   group: build-apk-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write   # to publish the APK as a GitHub Release
 
 jobs:
   apk:
@@ -83,3 +87,15 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      # A normal download page: Releases → "Snapbite APK (latest build)". Replaced on every build.
+      - name: Publish as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/snapbite.apk"
+          gh release delete apk-latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create apk-latest "$RUNNER_TEMP/snapbite.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Snapbite APK (latest build)" \
+            --notes "Built from commit ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}. Download snapbite.apk and open it on an Android phone (allow installing from this source when asked)."
