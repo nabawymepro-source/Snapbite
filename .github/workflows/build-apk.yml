@@ -1,0 +1,85 @@
+# Builds an installable Android APK on GitHub's servers.
+# Run it from the Actions tab (Build Android APK → Run workflow), or it runs on every push
+# that touches the app. The APK is on the run page, under "Artifacts" (snapbite-apk).
+#
+# Optional settings (Settings → Secrets and variables → Actions):
+#   Variables:  EXPO_PUBLIC_API_URL              address of your Cloudflare server
+#               EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID Google sign-in Web client ID (leave unset to hide the button)
+#   Secrets:    SNAPBITE_KEYSTORE_BASE64         your signing key, base64 (without it the APK is signed with the debug key)
+#               SNAPBITE_KEYSTORE_PASSWORD       its password (alias must be "snapbite")
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/fix-issues]
+    paths-ignore:
+      - 'server/**'
+      - '**.md'
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Check
+        run: |
+          npx tsc --noEmit
+          npm test
+
+      - name: Warn if the server address is missing
+        run: |
+          if [ -z "$EXPO_PUBLIC_API_URL" ]; then
+            echo "::warning::EXPO_PUBLIC_API_URL is not set. The APK will open on a 'server address missing' screen. Set it under Settings → Secrets and variables → Actions → Variables, then run this workflow again."
+          fi
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Signing key (optional)
+        env:
+          KS_BASE64: ${{ secrets.SNAPBITE_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.SNAPBITE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_BASE64" ] && [ -n "$KS_PASSWORD" ]; then
+            echo "$KS_BASE64" | base64 -d > "$RUNNER_TEMP/snapbite.keystore"
+            echo "SNAPBITE_KEYSTORE=$RUNNER_TEMP/snapbite.keystore" >> "$GITHUB_ENV"
+            echo "SNAPBITE_KEYSTORE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
+            echo "Signing with your key."
+          else
+            echo "::notice::No signing key secrets set, so the APK is signed with the debug key. Fine for testing, but not for Google Play."
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapbite-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
